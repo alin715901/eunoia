@@ -441,9 +441,11 @@ async function refreshMyAvatar(cid) {
   try {
     const [st, desk] = await Promise.all([getContactSettings(cid), getDesktop(cid)])
     const syncOn = !!desk && (desk.sync_chat_avatar === 1 || desk.sync_chat_avatar === true || desk.sync_chat_avatar === '1')
+    /* 开同步：优先桌面头像（新版本已双写，兼容旧数据）；
+       关同步：只读设置里的头像，不回退桌面，避免关同步后人物卡头像串进聊天/统计 */
     myAvatarSet.value = syncOn
       ? (desk.my_avatar || st.my_avatar || '')
-      : (st.my_avatar || (desk && desk.my_avatar) || '')
+      : (st.my_avatar || '')
   } catch (e) {
     myAvatarSet.value = ''
   }

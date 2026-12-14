@@ -181,13 +181,16 @@ import AppIcon from '@/components/common/AppIcon.vue'
 import ImageCropper from '@/components/common/ImageCropper.vue'
 import { useDesktopStore } from '@/stores/desktop'
 import { useContactsStore } from '@/stores/contacts'
+import { useContactSettingsStore } from '@/stores/contactSettings'
 import { useHomeStore } from '@/stores/home'
 import { uploadFile } from '@/api/settings'
+import { updateContactSettings } from '@/api/contacts'
 import { compressImage } from '@/utils/image'
 import { notify } from '@/utils/dialog'
 
 const desktop = useDesktopStore()
 const contactsStore = useContactsStore()
+const settingsCache = useContactSettingsStore()
 const homeStore = useHomeStore()
 const fileInput = ref(null)
 const pickKey = ref('')
@@ -355,7 +358,25 @@ async function save() {
   }
   desktop.d = { ...desktop.d, ...payload }
   try {
+    /* 开启「应用到聊天」时，把人物卡头像同步写进聊天头像（真正落库，而非仅靠显示层 fallback）：
+       - 我的头像 → contact_settings.my_avatar
+       - 对方头像 → contacts.avatar（群聊没有「对方」，跳过）
+       关闭时只保存人物卡自身，绝不写聊天头像。 */
+    const sync = !!form.syncChatAvatar
+    const cid = desktop.currentContactId
+    const jobs = []
+    if (sync) {
+      jobs.push(updateContactSettings(cid, { my_avatar: form.myAvatar || '' }))
+      /* 群聊没有「对方头像」，不写联系人本体 avatar */
+      if (payload.partnerAvatar !== undefined) {
+        jobs.push(contactsStore.update(cid, { avatar: form.partnerAvatar || '' }))
+      }
+    }
+    await Promise.all(jobs)
     await desktop.save()
+    if (sync) {
+      settingsCache.update(cid, { my_avatar: form.myAvatar || '' })
+    }
     notify('已保存')
   } catch (e) {
     saveErr.value = '保存失败，请重试'

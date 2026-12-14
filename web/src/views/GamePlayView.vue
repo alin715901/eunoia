@@ -137,7 +137,8 @@ async function loadOpponent() {
       ])
       const deskMy = (desk && desk.my_avatar) || ''
       const setMy = (settings && settings.my_avatar) || ''
-      myAvatar.value = (desk && desk.sync_chat_avatar && deskMy) ? deskMy : (setMy || deskMy)
+      /* 开同步优先人物卡头像（兼容旧数据）；关同步只读聊天设置头像，不回退人物卡 */
+      myAvatar.value = (desk && desk.sync_chat_avatar && deskMy) ? deskMy : setMy
     } catch (e) { /* ignore */ }
   }
 }

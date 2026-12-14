@@ -379,16 +379,18 @@ const avatarBoxStyle = computed(() => ({
   borderRadius: shape.value === 'circle' ? '50%' : radius.value + 'px'
 }))
 
-/* ═══ 头像显示：同步开启时显示人物卡头像（与聊天一致），否则显示本地头像 ═══ */
+/* ═══ 头像显示 ═══
+   开启「应用到聊天」时：优先显示人物卡头像（新版本保存已双写，两边一致；
+   同时兼容旧数据——旧版本开同步时头像只存在人物卡字段里）。
+   关闭同步时：只读聊天侧权威字段（对方=contacts.avatar，我=contact_settings.my_avatar），
+   绝不回退到人物卡字段，否则关同步后人物卡遗留的旧头像会串进聊天。 */
 const displayThemAvatar = computed(() => {
   if (desk.value?.sync_chat_avatar && desk.value?.partner_avatar) return desk.value.partner_avatar
-  /* 未开启「应用到聊天」：以联系人设置里的头像为唯一权威，不再回退人物卡旧头像
-     （否则先开同步换过头像再关闭同步时，这里会一直显示人物卡遗留的旧图） */
   return contact.value?.avatar || ''
 })
 const displayMyAvatar = computed(() => {
   if (desk.value?.sync_chat_avatar && desk.value?.my_avatar) return desk.value.my_avatar
-  return settings.value?.my_avatar || desk.value?.my_avatar || ''
+  return settings.value?.my_avatar || ''
 })
 
 /* 摘要 */
@@ -518,16 +520,26 @@ async function chooseClear() {
       }
     } else if (target === 'them') {
       if (synced) {
-        await updateDesktop(props.id, { partner_avatar: '' })
+        /* 开同步：两侧同时清空，避免关同步后从联系人本体露出旧头像 */
+        await Promise.all([
+          updateDesktop(props.id, { partner_avatar: '' }),
+          contactsStore.update(props.id, { avatar: '' })
+        ])
         desk.value = { ...desk.value, partner_avatar: '' }
+        contact.value = await getContact(props.id)
       } else {
         await contactsStore.update(props.id, { avatar: '' })
         contact.value = await getContact(props.id)
       }
     } else { // me
       if (synced) {
-        await updateDesktop(props.id, { my_avatar: '' })
+        /* 开同步：两侧同时清空 */
+        await Promise.all([
+          updateDesktop(props.id, { my_avatar: '' }),
+          updateContactSettings(props.id, { my_avatar: '' })
+        ])
         desk.value = { ...desk.value, my_avatar: '' }
+        settings.value = { ...settings.value, my_avatar: '' }
         settingsCache.update(props.id, { my_avatar: '' })
       } else {
         await updateContactSettings(props.id, { my_avatar: '' })
@@ -588,9 +600,15 @@ async function applyAvatar(file) {
       settingsCache.update(props.id, { my_avatar: r.path })
     } else if (avatarTarget === 'them') {
       if (synced) {
+        /* 开同步：同一张头像写两侧（人物卡 partner_avatar + 聊天联系人本体 avatar），
+           这样关闭同步后聊天侧仍保留这张图，不会露出旧头像 */
         const r = await smartUpload(file)
-        await updateDesktop(props.id, { partner_avatar: r.path })
+        await Promise.all([
+          updateDesktop(props.id, { partner_avatar: r.path }),
+          contactsStore.update(props.id, { avatar: r.path })
+        ])
         desk.value = { ...desk.value, partner_avatar: r.path }
+        contact.value = await getContact(props.id)
       } else {
         const r = await uploadAvatar(props.id, file)
         await contactsStore.update(props.id, { avatar: r.avatar })
@@ -598,9 +616,14 @@ async function applyAvatar(file) {
       }
     } else {
       if (synced) {
+        /* 开同步：同一张头像写两侧（人物卡 my_avatar + 聊天设置 my_avatar） */
         const r = await smartUpload(file)
-        await updateDesktop(props.id, { my_avatar: r.path })
+        await Promise.all([
+          updateDesktop(props.id, { my_avatar: r.path }),
+          updateContactSettings(props.id, { my_avatar: r.path })
+        ])
         desk.value = { ...desk.value, my_avatar: r.path }
+        settings.value = { ...settings.value, my_avatar: r.path }
         /* 同步缓存：主页/聊天等读 contactSettingsStore 的页面即时拿到新头像 */
         settingsCache.update(props.id, { my_avatar: r.path })
       } else {

@@ -112,7 +112,8 @@ function effectiveMyAvatar(d, contactId) {
   const s = d.prepare('SELECT my_avatar FROM contact_settings WHERE contact_id = ?').get(contactId);
   const desk = d.prepare('SELECT sync_chat_avatar, my_avatar FROM contact_desktop WHERE contact_id = ?').get(contactId);
   if (desk && desk.sync_chat_avatar && desk.my_avatar) return desk.my_avatar;
-  return (s && s.my_avatar) || (desk && desk.my_avatar) || '';
+  /* 关同步：只读聊天设置头像，不回退人物卡 */
+  return (s && s.my_avatar) || '';
 }
 
 function metaOf(inv, status) {

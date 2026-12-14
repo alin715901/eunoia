@@ -277,7 +277,8 @@ function authorAvatar(m) {
   const c = contacts.value.find((x) => String(x.id) === String(m.author_contact_id))
   const desk = deskCache.get(m.author_contact_id)
   if (desk?.sync_chat_avatar && desk?.partner_avatar) return desk.partner_avatar
-  return c?.avatar || desk?.partner_avatar || ''
+  /* 关同步时只读联系人本体头像，不回退人物卡 */
+  return c?.avatar || ''
 }
 
 /* ═══ 只看某人的朋友圈（点头像进入；封面仍是我的） ═══ */
