@@ -276,8 +276,6 @@ import { useDeskCacheStore } from '@/stores/deskCache'
 import { clearMessages } from '@/api/chat'
 import { FONTS } from '@/stores/settings'
 import { bubblePresetName } from '@/utils/bubbleStyle'
-import { getSettings } from '@/api/settings'
-import { readOssCfg, ossReady, ossUpload } from '@/utils/oss'
 import { confirmDialog, notify } from '@/utils/dialog'
 
 const props = defineProps({ id: { type: [String, Number], required: true } })
@@ -572,17 +570,12 @@ async function onCropped(blob) {
   const file = new File([blob], 'avatar.jpg', { type: 'image/jpeg' })
   await applyAvatar(file)
 }
-/* 上传图片：配置了阿里云 OSS 就先传 OSS 拿对象 URL（省本地空间），
-   未配置或失败时回落本地存储（行为与原来完全一致） */
+/* 头像上传：一律存本地 dataURL。
+   曾优先传 OSS 并写入裸公共 URL（ossUrlOf），但私有读 bucket 的裸 URL 会返回 403，
+   导致「更换头像后显示破图 + 昵称」（人物卡设置页用 uploadFile 存 dataURL 则正常）。
+   头像经裁剪+压缩后体积很小，dataURL 自包含、随备份迁移、不依赖 OSS 读权限，
+   故统一走本地，彻底消除头像破图。getSettings/OSS 相关 import 保留给其它功能使用。 */
 async function smartUpload(file) {
-  try {
-    const s = await getSettings()
-    const cfg = readOssCfg(s)
-    if (ossReady(cfg)) {
-      const url = await ossUpload(cfg, file, `avatars/${props.id}/${Date.now()}.jpg`)
-      return { path: url }
-    }
-  } catch (e) { /* OSS 失败：静默回落本地 */ }
   return uploadFile(file)
 }
 async function applyAvatar(file) {
